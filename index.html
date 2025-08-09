@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>My GitHub Cloud</title>
+<style>
+    body { font-family: Arial; padding: 20px; background: #f7f7f7; }
+    .hidden { display: none; }
+    input, button { padding: 8px; margin: 5px 0; }
+    table { border-collapse: collapse; width: 100%; margin-top: 15px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #eee; }
+    a { color: blue; }
+</style>
+</head>
+<body>
+
+<h2>GitHub 云盘</h2>
+
+<div id="loginBox">
+    <p>请输入访问密码：</p>
+    <input type="password" id="passwordInput" placeholder="Password">
+    <button onclick="checkPassword()">登录</button>
+</div>
+
+<div id="mainBox" class="hidden">
+    <p>GitHub Token: <input type="password" id="token" placeholder="Your GitHub Token"></p>
+    <p><input type="file" id="fileInput"> <button onclick="uploadFile()">上传</button></p>
+    <h3>文件列表</h3>
+    <table id="fileTable">
+        <tr><th>文件名</th><th>大小</th><th>更新时间</th></tr>
+    </table>
+</div>
+
+<script>
+const USERNAME = "6kongkong";
+const REPO = "SaveFile";
+const BRANCH = "main";
+const ACCESS_PASSWORD = "zxl620121";
+
+// 密码验证
+function checkPassword() {
+    const pwd = document.getElementById("passwordInput").value;
+    if (pwd === ACCESS_PASSWORD) {
+        document.getElementById("loginBox").classList.add("hidden");
+        document.getElementById("mainBox").classList.remove("hidden");
+        listFiles();
+    } else {
+        alert("密码错误");
+    }
+}
+
+// 上传文件
+async function uploadFile() {
+    const token = document.getElementById("token").value.trim();
+    if (!token) { alert("请输入 GitHub Token"); return; }
+    const file = document.getElementById("fileInput").files[0];
+    if (!file) { alert("请选择文件"); return; }
+
+    const reader = new FileReader();
+    reader.onload = async function() {
+        const content = btoa(reader.result);
+        const url = `https://api.github.com/repos/${USERNAME}/${REPO}/contents/${file.name}`;
+        const res = await fetch(url, {
+            method: "PUT",
+            headers: {
+                "Authorization": `token ${token}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                message: `upload ${file.name}`,
+                content: content,
+                branch: BRANCH
+            })
+        });
+        if (res.ok) {
+            alert("上传成功！");
+            listFiles();
+        } else {
+            alert("上传失败");
+        }
+    };
+    reader.readAsBinaryString(file);
+}
+
+// 列出文件
+async function listFiles() {
+    const url = `https://api.github.com/repos/${USERNAME}/${REPO}/contents`;
+    const res = await fetch(url);
+    const files = await res.json();
+    const table = document.getElementById("fileTable");
+    table.innerHTML = "<tr><th>文件名</th><th>大小</th><th>更新时间</th></tr>";
+    for (let f of files) {
+        const row = table.insertRow();
+        const nameCell = row.insertCell(0);
+        const sizeCell = row.insertCell(1);
+        const timeCell = row.insertCell(2);
+
+        const link = document.createElement("a");
+        link.href = f.download_url;
+        link.textContent = f.name;
+        link.target = "_blank";
+        nameCell.appendChild(link);
+
+        sizeCell.textContent = (f.size / 1024).toFixed(2) + " KB";
+
+        // 获取更新时间
+        const commitRes = await fetch(f.git_url.replace("git/blobs", "commits"));
+        const commitData = await commitRes.json();
+        timeCell.textContent = commitData[0]?.commit?.committer?.date || "";
+    }
+}
+</script>
+
+</body>
+</html>
